@@ -131,6 +131,15 @@ class SalesOrder {
 
   double get total => lines.fold(0, (sum, line) => sum + line.total);
 
+  /// Backend state code (`DRAFT`, `SUBMITTED`, …). Display [state] is title case.
+  String get api_state {
+    final raw_state = '${raw['state'] ?? ''}';
+    if (raw_state.isNotEmpty) return raw_state.toUpperCase();
+    return state.toUpperCase().replaceAll(' ', '_');
+  }
+
+  String get transition_id => mongo_id.isNotEmpty ? mongo_id : id;
+
   factory SalesOrder.from_api(Map<String, dynamic> json) {
     final lines_raw = ((json['lines'] as List?) ?? const [])
         .whereType<Map>()
@@ -427,11 +436,58 @@ class SalesStore extends ChangeNotifier {
           );
   }
 
+  /// PATCH `/admin/sp/orders/:id/transition` — same call as the web order modal.
+  Future<SalesOrder> transition_order_state(
+    SalesOrder order, {
+    required String new_state,
+    String? notes,
+  }) async {
+    final id = order.transition_id;
+    if (id.isEmpty) {
+      throw ApiException(message: 'This order has no id, so its status cannot be changed.');
+    }
+    final updated = await api.transition_order(
+      id: id,
+      new_state: new_state,
+      notes: notes,
+    );
+    try {
+      await refresh_orders();
+      await refresh_dashboard();
+    } catch (_) {
+      // The transition already succeeded. Keep the PATCH body if refresh fails.
+    }
+    if (updated.isNotEmpty) {
+      final parsed = SalesOrder.from_api(updated);
+      _replace_order(parsed);
+      notifyListeners();
+      return parsed;
+    }
+    for (final item in orders) {
+      if (item.transition_id == id || item.id == order.id) return item;
+    }
+    return order;
+  }
+
+  void _replace_order(SalesOrder parsed) {
+    final index = orders.indexWhere(
+      (item) =>
+          item.transition_id == parsed.transition_id || item.id == parsed.id,
+    );
+    if (index == -1) {
+      orders.insert(0, parsed);
+      return;
+    }
+    orders[index] = parsed;
+  }
+
   Future<void> cancel_draft(SalesOrder order) async {
-    if (order.state != 'Draft') return;
-    final id = order.mongo_id.isNotEmpty ? order.mongo_id : order.id;
-    await api.transition_order(id: id, new_state: 'CANCELLED', notes: 'Cancelled from mobile');
-    await refresh_orders();
+    if (order.api_state != 'DRAFT') return;
+    await transition_order_state(
+      order,
+      new_state: 'CANCELLED',
+      notes: 'Cancelled from mobile',
+    );
   }
 
   void updatePartnerKyc(Partner partner, String state) {

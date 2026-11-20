@@ -10,6 +10,35 @@ Use this doc to continue work in a new chat. Scope is the Flutter app at
 
 ## Latest fix (this turn)
 
+### Order detail — Submit and Cancel (and the rest of the web approval buttons)
+
+**Problem:** Web order modal (`OrdersPage` detail) shows status buttons from `ORDER_APPROVAL_TRANSITIONS` and PATCHes them. Mobile order detail only offered “Cancel draft”, and the dialog still said the order was removed from a local preview. There was no Submitted action.
+
+**Web reference (read-only)**
+- `sales_portal/src/constants/orderWorkflow.js` → `ORDER_APPROVAL_TRANSITIONS`
+  - `DRAFT` → `SUBMITTED`, `CANCELLED`
+  - `SUBMITTED` → `APPROVED`, `CANCELLED`, `ON_HOLD`
+  - `ON_HOLD` → `APPROVED`, `CANCELLED`
+- `sales_portal/src/models/orderModel.js` → `transitionOrderState`
+- `PATCH /admin/sp/orders/:id/transition` body `{ new_state, notes }`
+- `useOrdersViewModel.start_transition` — modal buttons call this with no notes
+- Allocation, scan, dispatch, and delivery stay on portal Deliveries (not on the Orders modal)
+
+**Mobile fix**
+- `lib/constants/order_workflow.dart` — same approval map and button labels (Submitted, Cancel, Approved, On hold)
+- `SalesApi.transition_order` was already the PATCH; `SalesStore.transition_order_state` now uses it for every approval step, then refreshes orders
+- `OrderDetailScreen` shows those buttons, confirms, PATCHes, and stays on the screen with the new status
+- Cancel copy no longer talks about a local preview
+- Create-order note no longer says approval is portal-only
+
+**Files:** `lib/constants/order_workflow.dart`, `lib/app_state.dart`, `lib/orders_screen.dart`
+
+**Retest:** Hot-restart → Orders → open a Draft → **Submitted** and **Cancel** should appear. Submitted should move the pill to Submitted and then show Approved / On hold / Cancel. Confirm the same order on the web modal.
+
+---
+
+## Previous fix
+
 ### New purchase order — retailer list too short vs web
 
 **Problem:** Web `PartnerSelect` on `/orders` searches live via API and shows many active retailers. Mobile only showed the first cached `store.partners` page (≤50) and then filtered locally to Retailer/Corporate — so the picker looked nearly empty.
@@ -53,7 +82,8 @@ Use this doc to continue work in a new chat. Scope is the Flutter app at
 ### Orders
 - Retailer field made tappable via `AppField` readOnly + bottom sheet (earlier InkWell issues)
 - Line-item / create PO wired to portal APIs
-- **This turn:** live API retailer search for create-order picker
+- Live API retailer search for create-order picker
+- **This turn:** order detail approval buttons (Submit, Cancel, Approve, Hold) via `PATCH /orders/:id/transition`
 
 ### Shared UI
 - `lib/common.dart` `AppField`: picker-friendly `readOnly` + `onTap` (unfocus so first tap opens sheet)
@@ -74,17 +104,21 @@ Use this doc to continue work in a new chat. Scope is the Flutter app at
 | Orders + CreateOrder | `lib/orders_screen.dart` |
 | API client | `lib/services/api_client.dart`, `sales_api.dart`, `auth_service.dart` |
 | Map/city helpers | `lib/data/pakistan_cities_by_province.dart` |
+| Order approval map | `lib/constants/order_workflow.dart` |
 | Config | `lib/config/api_config.dart` |
 | Web order retailer select | `sales_portal/.../entitySearchOptions.js`, `EntitySearchSelect.jsx`, `OrdersPage.jsx` |
+| Web order status buttons | `sales_portal/src/constants/orderWorkflow.js`, `src/models/orderModel.js`, `OrdersPage.jsx` |
 
 ---
 
 ## Known follow-ups / risks
 
-1. Order picker returns first page of 30 per search (same as web AsyncSelect). Typing is required to find partners beyond the first page — intentional parity with web.
-2. Partners directory screen still uses `refresh_partners` (local page). Don’t confuse with order picker search.
-3. Geo cities for onboarding need auth + network; empty list → tap city to retry.
-4. Root `README.md` is still outdated (mentions demo/seeded data). Prefer this handoff file for current truth until README is rewritten.
+1. Approval on mobile matches the web Orders modal only (`DRAFT` / `SUBMITTED` / `ON_HOLD`). Allocate, invoice, dispatch, deliver, and close are still portal Deliveries — do not add those buttons unless asked.
+2. Mobile asks for confirmation before the PATCH. Web modal buttons fire immediately. Same endpoint and body.
+3. Order picker returns first page of 30 per search (same as web AsyncSelect). Typing is required to find partners beyond the first page — intentional parity with web.
+4. Partners directory screen still uses `refresh_partners` (local page). Don’t confuse with order picker search.
+5. Geo cities for onboarding need auth + network; empty list → tap city to retry.
+6. Not verified on a device this turn (`flutter analyze` on the three order files was clean). Hot-restart and tap Draft → Submitted, then Cancel on another draft.
 
 ---
 
@@ -92,5 +126,5 @@ Use this doc to continue work in a new chat. Scope is the Flutter app at
 
 Suggested prompt:
 
-> Continue ChargeX Sales Flutter from `SESSION_HANDOFF.md`. Verify New purchase order retailer picker matches web PartnerSelect (API search + is_active). Do not change sales_portal web. Next issue: …
+> Continue ChargeX Sales Flutter from `SESSION_HANDOFF.md`. Order detail now PATCHes approval states like the web modal (Submitted, Cancel, Approved, On hold). Do not change sales_portal web. Fulfillment stays on portal Deliveries. Next issue: …
 

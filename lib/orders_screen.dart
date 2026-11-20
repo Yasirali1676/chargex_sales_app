@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_state.dart';
 import 'common.dart';
 import 'constants/battery_po_catalog.dart';
+import 'constants/order_workflow.dart';
 import 'models/api_response.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -549,7 +550,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
             ),
             const SizedBox(height: 14),
             const _OrderNote(
-              text: 'Stock is a read-only snapshot. Approval, allocation and dispatch are handled on the sales portal.',
+              text:
+                  'After you create this order it stays Draft. Open it to submit or cancel. Allocation and dispatch stay on the sales portal.',
             ),
             const SizedBox(height: 18),
             PrimaryButton(
@@ -914,7 +916,7 @@ class _LineItemCard extends StatelessWidget {
   );
 }
 
-class OrderDetailScreen extends StatelessWidget {
+class OrderDetailScreen extends StatefulWidget {
   const OrderDetailScreen({
     super.key,
     required this.store,
@@ -924,169 +926,252 @@ class OrderDetailScreen extends StatelessWidget {
   final SalesOrder order;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Order details'),
-      actions: [
-        if (order.state == 'Draft')
-          IconButton(
-            tooltip: 'Cancel draft',
-            onPressed: () => _confirmCancel(context),
-            icon: const Icon(Icons.delete_outline_rounded, color: brandRed),
-          ),
-      ],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const DemoNotice(),
-        const SizedBox(height: 18),
-        SurfaceCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      order.id,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  ),
-                  StatusPill(order.state),
-                ],
-              ),
-              const Divider(height: 26),
-              _DetailLine(label: 'Retailer', value: order.partnerName),
-              _DetailLine(
-                label: 'Created',
-                value:
-                    '${shortDate(order.date)} · ${order.date.hour.toString().padLeft(2, '0')}:${order.date.minute.toString().padLeft(2, '0')}',
-              ),
-              _DetailLine(label: 'Source', value: order.source),
-              _DetailLine(label: 'Order type', value: 'Standard Order'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 17),
-        const SectionHeading('Line items'),
-        const SizedBox(height: 8),
-        for (final line in order.lines)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 9),
-            child: SurfaceCard(
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'ChargeX ${line.variant}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      Text(
-                        money(line.total),
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 7),
-                  _DetailLine(label: 'SKU', value: line.sku),
-                  _DetailLine(label: 'Quantity', value: '${line.quantity} PCS'),
-                  _DetailLine(label: 'Unit price', value: money(line.price)),
-                ],
-              ),
-            ),
-          ),
-        if (order.notes.isNotEmpty) ...[
-          const SizedBox(height: 8),
+  State<OrderDetailScreen> createState() => _OrderDetailScreenState();
+}
+
+class _OrderDetailScreenState extends State<OrderDetailScreen> {
+  late SalesOrder _order;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _order = widget.order;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final next_states = approval_next_states(_order.api_state);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Order details')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const LiveApiNotice(),
+          const SizedBox(height: 18),
           SurfaceCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Notes',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _order.id,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ),
+                    StatusPill(_order.state),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Text(order.notes, style: const TextStyle(color: mutedInk)),
+                const Divider(height: 26),
+                _DetailLine(label: 'Retailer', value: _order.partnerName),
+                _DetailLine(
+                  label: 'Created',
+                  value:
+                      '${shortDate(_order.date)} · ${_order.date.hour.toString().padLeft(2, '0')}:${_order.date.minute.toString().padLeft(2, '0')}',
+                ),
+                _DetailLine(label: 'Source', value: _order.source),
+                _DetailLine(label: 'Order type', value: 'Standard Order'),
               ],
             ),
           ),
-        ],
-        const SizedBox(height: 16),
-        SurfaceCard(
-          child: Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Order total',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+          const SizedBox(height: 17),
+          const SectionHeading('Line items'),
+          const SizedBox(height: 8),
+          for (final line in _order.lines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 9),
+              child: SurfaceCard(
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'ChargeX ${line.variant}',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Text(
+                          money(line.total),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 7),
+                    _DetailLine(label: 'SKU', value: line.sku),
+                    _DetailLine(label: 'Quantity', value: '${line.quantity} PCS'),
+                    _DetailLine(label: 'Unit price', value: money(line.price)),
+                  ],
                 ),
               ),
-              Text(
-                money(order.total),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                ),
+            ),
+          if (_order.notes.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Notes',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(_order.notes, style: const TextStyle(color: mutedInk)),
+                ],
               ),
-            ],
-          ),
-        ),
-        if (order.state == 'Draft') ...[
+            ),
+          ],
           const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: () => _confirmCancel(context),
-            icon: const Icon(Icons.delete_outline_rounded),
-            label: const Text('Cancel draft'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: brandRed,
-              minimumSize: const Size.fromHeight(48),
+          SurfaceCard(
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Order total',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Text(
+                  money(_order.total),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                  ),
+                ),
+              ],
             ),
           ),
+          if (next_states.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const SectionHeading('Approval'),
+            const SizedBox(height: 6),
+            const Text(
+              'Submit for review, approve, hold, or cancel. After approval, allocation and dispatch stay on the sales portal.',
+              style: TextStyle(color: mutedInk, fontSize: 12, height: 1.35),
+            ),
+            const SizedBox(height: 12),
+            for (final state in next_states) ...[
+              _TransitionButton(
+                label: order_transition_label(state),
+                api_state: state,
+                busy: _busy,
+                onPressed: () => _confirmTransition(state),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ] else if (is_fulfillment_phase(_order.api_state)) ...[
+            const SizedBox(height: 16),
+            const _OrderNote(
+              text:
+                  'This order is past approval. Stock allocation, scanning, dispatch, and delivery are managed on the sales portal Deliveries screen.',
+            ),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
-  Future<void> _confirmCancel(BuildContext context) async {
+  Future<void> _confirmTransition(String new_state) async {
+    if (_busy) return;
+    final label = order_transition_label(new_state);
+    final cancelling = new_state == 'CANCELLED';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Cancel draft order?'),
+        title: Text(cancelling ? 'Cancel this order?' : 'Change status to $label?'),
         content: Text(
-          'This removes ${order.id} from this local preview. Only draft orders can be cancelled.',
+          cancelling
+              ? '${_order.id} will be cancelled on the sales portal.'
+              : '${_order.id} will move to $label on the sales portal.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep order'),
+            child: const Text('Back'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(backgroundColor: brandRed),
-            child: const Text('Cancel draft'),
+            style: FilledButton.styleFrom(
+              backgroundColor: cancelling ? brandRed : null,
+            ),
+            child: Text(cancelling ? 'Cancel order' : label),
           ),
         ],
       ),
     );
-    if (confirmed != true || !context.mounted) return;
-    if (order.state != 'Draft') return;
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
     try {
-      await store.cancel_draft(order);
-      if (!context.mounted) return;
-      Navigator.pop(context);
+      final updated = await widget.store.transition_order_state(
+        _order,
+        new_state: new_state,
+        notes: cancelling ? 'Cancelled from mobile' : null,
+      );
+      if (!mounted) return;
+      setState(() => _order = updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${_order.id} is now ${updated.state}.')),
+      );
     } on ApiException catch (error) {
-      if (!context.mounted) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error.message)),
       );
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
+  }
+}
+
+class _TransitionButton extends StatelessWidget {
+  const _TransitionButton({
+    required this.label,
+    required this.api_state,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final String label;
+  final String api_state;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final cancelling = api_state == 'CANCELLED';
+    final child = busy
+        ? const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Text(label);
+    if (cancelling) {
+      return OutlinedButton.icon(
+        onPressed: busy ? null : onPressed,
+        icon: const Icon(Icons.close_rounded),
+        label: child,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: brandRed,
+          minimumSize: const Size.fromHeight(48),
+        ),
+      );
+    }
+    return FilledButton(
+      onPressed: busy ? null : onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: api_state == 'ON_HOLD'
+            ? const Color(0xFFB7791F)
+            : brandRed,
+        minimumSize: const Size.fromHeight(48),
+      ),
+      child: child,
+    );
   }
 }
 

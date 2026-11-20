@@ -15,7 +15,7 @@ Uses live portal APIs (`lib/config/api_config.dart` → `https://sales.chargex.p
 
 - **Home** — dashboard metrics / queues (portal APIs)
 - **Partners** — directory, filters, onboard wizard (geo cities, map focus, OneID lookup)
-- **Orders** — list/filters, **New purchase order** with live retailer search (same API as web PartnerSelect)
+- **Orders** — list/filters, **New purchase order** with live retailer search (same API as web PartnerSelect), order detail **Submitted / Cancel / Approved / On hold** via `PATCH /admin/sp/orders/:id/transition`
 
 ## Session handoff
 
