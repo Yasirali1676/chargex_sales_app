@@ -28,7 +28,7 @@ class _ChargeXAppState extends State<ChargeXApp> {
     super.initState();
     _bootstrap();
   }
-
+                
   Future<void> _bootstrap() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -39,7 +39,7 @@ class _ChargeXAppState extends State<ChargeXApp> {
     }
     if (mounted) setState(() => ready = true);
   }
-
+     
   Future<void> _setDarkMode(bool value) async {
     setState(() => darkMode = value);
     final prefs = await SharedPreferences.getInstance();
@@ -104,7 +104,7 @@ class _ChargeXAppState extends State<ChargeXApp> {
             ),
     );
   }
-}
+}    
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.store});
@@ -807,7 +807,7 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 }
-
+                           
 class _MetricCard extends StatelessWidget {
   const _MetricCard({
     required this.title,
