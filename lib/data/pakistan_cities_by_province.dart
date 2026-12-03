@@ -273,6 +273,57 @@ class PakistanCitiesByProvince {
       return local;
     }
   }
+
+  /// Reverse-geocode lat/lng via Nominatim — same as web `LocationPinMap`.
+  static Future<String> reverse_geocode(double lat, double lng) async {
+    try {
+      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
+        'format': 'jsonv2',
+        'lat': '$lat',
+        'lon': '$lng',
+        'zoom': '18',
+        'addressdetails': '1',
+      });
+      final response = await http
+          .get(
+            uri,
+            headers: {
+              'Accept': 'application/json',
+              'User-Agent': 'ChargeXSalesMobile/1.0 (partner-onboarding)',
+            },
+          )
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return '';
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) return '';
+      return _format_nominatim_address(Map<String, dynamic>.from(decoded));
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static String _format_nominatim_address(Map<String, dynamic> data) {
+    final display = '${data['display_name'] ?? ''}'.trim();
+    if (display.isNotEmpty) return display;
+    final address = data['address'];
+    if (address is! Map) return '';
+    final parts = <String>[
+      for (final key in [
+        'road',
+        'neighbourhood',
+        'suburb',
+        'village',
+        'town',
+        'city',
+        'state',
+        'country',
+      ])
+        if ('${address[key] ?? ''}'.trim().isNotEmpty) '${address[key]}'.trim(),
+    ];
+    return parts.join(', ');
+  }
 }
 
 class PlaceMapView {

@@ -39,6 +39,14 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // AGP lint CommentDetector crashes on JavaDoc parse (NoSuchMethodError in
+    // JavaDocParser) and fails assembleRelease. Skip release lint until AGP
+    // ships a fix; keep abortOnError off so detector crashes don't hard-fail.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
 }
 
 kotlin {

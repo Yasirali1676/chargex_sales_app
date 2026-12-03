@@ -41,12 +41,69 @@ const battery_po_variants = <BatteryVariant>[
   ),
 ];
 
+BatteryVariant? battery_variant_by_key(String variant_key) {
+  final key = variant_key.trim().toUpperCase();
+  for (final variant in battery_po_variants) {
+    if (variant.variant_key == key) return variant;
+  }
+  return null;
+}
+
+/// Matches web `validateBatteryLine` in `useOrdersViewModel.js`.
+Map<String, String> validate_battery_line({
+  required String? variant_key,
+  required int quantity,
+}) {
+  final errors = <String, String>{};
+  if (variant_key == null || variant_key.trim().isEmpty) {
+    errors['variant_key'] = 'Select a battery variant';
+  }
+  if (quantity < 1) {
+    errors['quantity'] = 'Quantity must be at least 1';
+  }
+  return errors;
+}
+
+bool is_battery_line_valid({
+  required String? variant_key,
+  required int quantity,
+}) =>
+    validate_battery_line(variant_key: variant_key, quantity: quantity)
+        .isEmpty;
+
+/// PO payload lines — variant + qty only; backend fills names/prices.
+/// Matches web `toPoLinePayload`.
 Map<String, dynamic> to_po_line_payload({
   required String variant_key,
   required int quantity,
   String uom = 'PCS',
-}) => {
-  'variant_key': variant_key,
-  'quantity': quantity,
-  'uom': uom,
-};
+}) =>
+    {
+      'variant_key': variant_key,
+      'quantity': quantity,
+      'uom': uom,
+    };
+
+/// Richer New Order line shape (prices / names included).
+Map<String, dynamic> to_new_order_line_payload({
+  required String variant_key,
+  required int quantity,
+  double discount_pct = 0,
+  String? product_name,
+  String? sku_code,
+  double? unit_price_pkr,
+  String uom = 'PCS',
+}) {
+  final variant = battery_variant_by_key(variant_key);
+  return {
+    'variant_key': variant_key,
+    'product_name': product_name ?? variant?.product_name ?? variant_key,
+    'sku_code': sku_code ?? variant?.sku_code ?? '',
+    'quantity': quantity,
+    'uom': uom,
+    'unit_price_pkr':
+        unit_price_pkr ?? variant?.default_unit_price_pkr ?? 0,
+    'discount_pct': discount_pct,
+    'tax_pct': 0,
+  };
+}

@@ -117,6 +117,34 @@ class AuthService {
         _user = null;
       }
     }
+    // Prefer numeric OneID from the JWT (`user_id` / `oneid` / `sub`) so
+    // `/dp/files/{id}` works even for sessions saved before that fix.
+    if (_token != null && _token!.isNotEmpty) {
+      final payload = decode_jwt_payload(_token!);
+      if (payload != null) {
+        final resolved = SessionUser.resolve_oneid(payload);
+        final numeric = SessionUser.normalize_dp_user_id(resolved);
+        if (numeric != null &&
+            (_user == null ||
+                SessionUser.normalize_dp_user_id(_user!.oneid) == null ||
+                _user!.oneid != numeric)) {
+          final current = _user;
+          _user = SessionUser(
+            oneid: numeric,
+            name: current?.name ??
+                '${payload['user_full_name'] ?? payload['name'] ?? payload['email'] ?? 'User'}',
+            email: current?.email ??
+                '${payload['email'] ?? payload['user_email'] ?? ''}',
+            org_id: current?.org_id ?? payload['org_id'],
+            role: current?.role ?? SessionUser.from_jwt_payload(payload).role,
+            role_id: current?.role_id.isNotEmpty == true
+                ? current!.role_id
+                : '${payload['role_id'] ?? ''}',
+          );
+          await _write(ApiConfig.user_storage_key, jsonEncode(_user!.to_json()));
+        }
+      }
+    }
     if (expires_raw != null) {
       final millis = int.tryParse(expires_raw);
       if (millis != null) {

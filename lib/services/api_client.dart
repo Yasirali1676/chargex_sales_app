@@ -68,6 +68,63 @@ class ApiClient {
     T Function(dynamic raw)? parse,
   }) => _send<T>('DELETE', path, parse: parse);
 
+  /// Multipart POST (e.g. KYC document upload). Do not set Content-Type manually.
+  Future<ApiResponse<T>> post_multipart<T>(
+    String path, {
+    required Map<String, String> fields,
+    required List<http.MultipartFile> files,
+    T Function(dynamic raw)? parse,
+  }) async {
+    final uri = _uri(path);
+    final headers = await _headers(json_body: false);
+    final request = http.MultipartRequest('POST', uri)
+      ..headers.addAll(headers)
+      ..fields.addAll(fields)
+      ..files.addAll(files);
+    late http.StreamedResponse streamed;
+    try {
+      streamed = await _http
+          .send(request)
+          .timeout(ApiConfig.connect_timeout);
+    } catch (error) {
+      throw ApiException(message: 'Network error: $error');
+    }
+    final response = await http.Response.fromStream(streamed);
+    Map<String, dynamic> json;
+    try {
+      json = jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (_) {
+      throw ApiException(
+        message: 'Unexpected response (${response.statusCode})',
+        status_code: response.statusCode,
+      );
+    }
+    final envelope = ApiResponse<T>.from_json(json, parse);
+    if (response.statusCode == 401 ||
+        envelope.error_filter == 'USER_NOT_AUTHENTICATED') {
+      await on_unauthorized?.call();
+      throw ApiException(
+        message: envelope.error_description.isEmpty
+            ? 'Authentication required'
+            : envelope.error_description,
+        error_code: envelope.error_code,
+        error_filter: envelope.error_filter,
+        status_code: response.statusCode,
+      );
+    }
+    if (!envelope.is_successful) {
+      throw ApiException(
+        message: envelope.error_description.isEmpty
+            ? 'Request failed'
+            : envelope.error_description,
+        error_code: envelope.error_code,
+        error_filter: envelope.error_filter,
+        status_code: response.statusCode,
+      );
+    }
+    return envelope;
+  }
+
   Future<ApiResponse<T>> _send<T>(
     String method,
     String path, {

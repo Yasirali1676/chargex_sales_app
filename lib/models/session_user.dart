@@ -25,7 +25,7 @@ class SessionUser {
   };
 
   factory SessionUser.from_json(Map<String, dynamic> json) => SessionUser(
-    oneid: '${json['oneid'] ?? json['sub'] ?? ''}',
+    oneid: resolve_oneid(json),
     name:
         '${json['name'] ?? json['user_full_name'] ?? json['email'] ?? 'User'}',
     email: '${json['email'] ?? json['user_email'] ?? ''}',
@@ -37,7 +37,7 @@ class SessionUser {
   factory SessionUser.from_jwt_payload(Map<String, dynamic> payload) {
     final role = _role_label(payload);
     return SessionUser(
-      oneid: '${payload['oneid'] ?? payload['sub'] ?? ''}',
+      oneid: resolve_oneid(payload),
       name:
           '${payload['user_full_name'] ?? payload['name'] ?? payload['email'] ?? 'User'}',
       email: '${payload['email'] ?? payload['user_email'] ?? ''}',
@@ -45,6 +45,32 @@ class SessionUser {
       role: role,
       role_id: '${payload['role_id'] ?? ''}',
     );
+  }
+
+  /// OneID DP API requires a positive integer user id.
+  /// Prefer `user_id`, then numeric `oneid` / `sub` (skip usernames / UUIDs).
+  static String resolve_oneid(Map<String, dynamic> claims) {
+    for (final key in const ['user_id', 'oneid', 'sub']) {
+      final normalized = normalize_dp_user_id(claims[key]);
+      if (normalized != null) return normalized;
+    }
+    // Last resort: keep raw oneid/sub for display even if non-numeric.
+    final raw = '${claims['oneid'] ?? claims['sub'] ?? ''}'.trim();
+    return raw;
+  }
+
+  /// Returns a positive-integer string suitable for `/dp/files/{id}`, or null.
+  static String? normalize_dp_user_id(dynamic value) {
+    if (value == null) return null;
+    if (value is num) {
+      final as_int = value.round();
+      if (as_int > 0 && as_int == value) return '$as_int';
+      return null;
+    }
+    final raw = '$value'.trim();
+    if (raw.isEmpty) return null;
+    if (RegExp(r'^[1-9]\d*$').hasMatch(raw)) return raw;
+    return null;
   }
 
   static String _role_label(Map<String, dynamic> payload) {
