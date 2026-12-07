@@ -201,7 +201,8 @@ class DashboardScreen extends StatelessWidget {
                           icon: Icons.local_shipping_outlined,
                           color: Cx.purple,
                           soft: Cx.purpleSoft,
-                          onTap: () => onOpenTab(2),
+                          onTap: () =>
+                              AppRouter.open_deliveries(context, store),
                         ),
                       ),
                     ],
@@ -665,7 +666,7 @@ class _PriorityOrderCard extends StatelessWidget {
     );
   }
 }
-
+       
 class _ActivityStream extends StatefulWidget {
   const _ActivityStream();
 
@@ -687,6 +688,7 @@ class _ActivityStreamState extends State<_ActivityStream> {
         detail: 'Pull to refresh Home for latest metrics',
         time: 'Live',
       ),
+
       const _ActivityEntry(
         category: 'Alerts',
         icon: Icons.assignment_outlined,
@@ -695,6 +697,7 @@ class _ActivityStreamState extends State<_ActivityStream> {
         detail: 'Priority tasks appear above when present',
         time: 'Live',
       ),
+
       const _ActivityEntry(
         category: 'Dispatches',
         icon: Icons.local_shipping_outlined,

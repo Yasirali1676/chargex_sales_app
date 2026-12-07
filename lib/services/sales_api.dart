@@ -679,6 +679,87 @@ class SalesApi {
     return response.db_data ?? {};
   }
 
+  /// List deliveries — web `fetchDispatches`.
+  Future<
+      ({
+        List<Map<String, dynamic>> items,
+        Map<String, dynamic> meta,
+        Map<String, dynamic> stats,
+      })> fetch_dispatches({
+    int page = 1,
+    int page_size = 20,
+    String? state,
+    String? search,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      ApiConfig.dispatch_path,
+      query: {
+        'page': '$page',
+        'page_size': '$page_size',
+        if (state != null && state.isNotEmpty) 'state': state,
+        if (search != null && search.isNotEmpty) 'search': search,
+      },
+      parse: (raw) => Map<String, dynamic>.from(raw as Map),
+    );
+    final data = response.db_data ?? {};
+    final items = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final meta = Map<String, dynamic>.from(
+      (data['meta'] as Map?) ??
+          {
+            'page': data['page'] ?? page,
+            'page_size': data['limit'] ?? page_size,
+            'total_count': data['total'] ?? items.length,
+          },
+    );
+    final stats = Map<String, dynamic>.from(
+      (data['stats'] as Map?) ?? const {},
+    );
+    return (items: items, meta: meta, stats: stats);
+  }
+
+  /// Single delivery — web `fetchDispatch`.
+  Future<Map<String, dynamic>> fetch_dispatch(String id) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      ApiConfig.dispatch_item_path(id),
+      parse: (raw) => Map<String, dynamic>.from(raw as Map),
+    );
+    final data = response.db_data ?? {};
+    for (final key in ['dispatch', 'delivery', 'item', 'data']) {
+      final nested = data[key];
+      if (nested is Map) return Map<String, dynamic>.from(nested);
+    }
+    return data;
+  }
+
+  /// Delivery stats — web `fetchFulfillmentStats`.
+  Future<Map<String, dynamic>> fetch_dispatch_stats() async {
+    final response = await _client.get<Map<String, dynamic>>(
+      ApiConfig.dispatch_stats_path,
+      parse: (raw) => Map<String, dynamic>.from(raw as Map),
+    );
+    return response.db_data ?? {};
+  }
+
+  /// Transition delivery state — web `transitionDispatch`.
+  Future<Map<String, dynamic>> transition_dispatch({
+    required String id,
+    required String new_state,
+    String? notes,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      ApiConfig.dispatch_transition_path(id),
+      body: {
+        'new_state': new_state,
+        if (notes != null && notes.isNotEmpty) 'notes': notes,
+      },
+      parse: (raw) => Map<String, dynamic>.from(raw as Map),
+    );
+    return response.db_data ?? {};
+  }
+
   /// MES product catalogue — web `fetchProductCatalog`.
   Future<({List<Map<String, dynamic>> items, Map<String, dynamic> meta})>
   fetch_product_catalog({

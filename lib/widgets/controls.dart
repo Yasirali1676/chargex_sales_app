@@ -81,6 +81,7 @@ class StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = switch (label.toLowerCase()) {
       'approved' ||
+      'kyc approved' ||
       'active' ||
       'delivered' ||
       'closed' ||
@@ -94,12 +95,18 @@ class StatusPill extends StatelessWidget {
       'in progress' ||
       'sent to factory' ||
       'invoiced' ||
-      'allocated' =>
+      'allocated' ||
+      'ready to dispatch' ||
+      'pending' ||
+      'preparing' ||
+      'gate passed' ||
+      'partially delivered' =>
         Cx.blue,
       'on hold' ||
       'onboarding' ||
       'phone pending' ||
       'phone not verified' ||
+      'kyc not approved' ||
       'not verified' =>
         Cx.orange,
       'rejected' || 'cancelled' || 'inactive' || 'returned' => brandRed,

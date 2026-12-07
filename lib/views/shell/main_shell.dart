@@ -58,7 +58,7 @@ class _MainShellState extends State<MainShell> {
         onThemeChanged: widget.onThemeChanged,
         onLogout: widget.onLogout,
         onBack: () => _selectTab(0),
-        onOpenDeliveries: () => _selectTab(2),
+        onOpenDeliveries: () => AppRouter.open_deliveries(context, widget.store),
       ),
     ];
     return Scaffold(
@@ -86,7 +86,7 @@ class _MainShellState extends State<MainShell> {
           ),
         );
       },
-      onPurchaseOrders: () => _selectTab(2),
+      onDeliveries: () => AppRouter.open_deliveries(context, widget.store),
     );
   }
 }

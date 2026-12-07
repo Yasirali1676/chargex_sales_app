@@ -37,64 +37,75 @@ class PastelCardShell extends StatelessWidget {
       height: height,
       decoration: BoxDecoration(
         borderRadius: radius,
-        border: Border.all(color: tone.withValues(alpha: dark ? .22 : .12)),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? [
-                  darkPanelElevated,
-                  Color.lerp(darkPanel, tone, .10)!,
-                  tone.withValues(alpha: .14),
-                ]
-              : [
-                  Colors.white,
-                  Color.lerp(Colors.white, wash, .55)!,
-                  wash.withValues(alpha: .95),
-                ],
-          stops: const [0, .55, 1],
+        border: Border.all(
+          color: dark
+              ? darkEdge
+              : tone.withValues(alpha: .12),
         ),
-        boxShadow: Cx.softShadowFor(context),
+        color: dark ? darkPanelElevated : null,
+        gradient: dark
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white,
+                  Color.lerp(Colors.white, wash, .45)!,
+                  wash.withValues(alpha: .85),
+                ],
+                stops: const [0, .55, 1],
+              ),
+        boxShadow: dark ? const [] : Cx.softShadowFor(context),
       ),
       child: ClipRRect(
         borderRadius: radius,
         child: Stack(
           children: [
-            Positioned(
-              right: -28,
-              top: -34,
-              child: _PastelBlob(
-                size: 96,
-                color: tone.withValues(alpha: dark ? .16 : .10),
-              ),
-            ),
-            Positioned(
-              left: -36,
-              bottom: -42,
-              child: _PastelBlob(
-                size: 110,
-                color: wash.withValues(alpha: dark ? .28 : .55),
-              ),
-            ),
-            Positioned(
-              right: 18,
-              bottom: -20,
-              child: _PastelBlob(
-                size: 54,
-                color: tone.withValues(alpha: dark ? .12 : .07),
-              ),
-            ),
-            // Soft curved arc accent
-            Positioned(
-              right: -8,
-              top: 28,
-              child: CustomPaint(
-                size: const Size(72, 72),
-                painter: _SoftArcPainter(
-                  color: tone.withValues(alpha: dark ? .14 : .08),
+            if (!dark) ...[
+              Positioned(
+                right: -28,
+                top: -34,
+                child: _PastelBlob(
+                  size: 96,
+                  color: tone.withValues(alpha: .10),
                 ),
               ),
-            ),
+              Positioned(
+                left: -36,
+                bottom: -42,
+                child: _PastelBlob(
+                  size: 110,
+                  color: wash.withValues(alpha: .45),
+                ),
+              ),
+              Positioned(
+                right: 18,
+                bottom: -20,
+                child: _PastelBlob(
+                  size: 54,
+                  color: tone.withValues(alpha: .07),
+                ),
+              ),
+              Positioned(
+                right: -8,
+                top: 28,
+                child: CustomPaint(
+                  size: const Size(72, 72),
+                  painter: _SoftArcPainter(
+                    color: tone.withValues(alpha: .08),
+                  ),
+                ),
+              ),
+            ] else
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                child: Container(
+                  width: 3,
+                  color: tone.withValues(alpha: .45),
+                ),
+              ),
             Padding(
               padding: EdgeInsets.all(padding),
               child: child,
@@ -231,89 +242,85 @@ class PartnerCardShell extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: radius,
         border: Border.all(
-          color: dark ? tone.withValues(alpha: .28) : _panelEdge,
+          color: dark ? darkEdge : _panelEdge,
         ),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: dark
-              ? [
-                  darkPanelElevated,
-                  Color.lerp(darkPanel, tone, .08)!,
-                  tone.withValues(alpha: .12),
-                ]
-              : [
+        color: dark ? darkPanelElevated : null,
+        gradient: dark
+            ? null
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
                   Colors.white,
                   _panel,
                   Color.lerp(_panel, tone, .06)!,
                 ],
-          stops: const [0, .55, 1],
-        ),
-        boxShadow: Cx.softShadowFor(context),
+                stops: const [0, .55, 1],
+              ),
+        boxShadow: dark ? const [] : Cx.softShadowFor(context),
       ),
       child: ClipRRect(
         borderRadius: radius,
         child: Stack(
           children: [
-            // Cool geometric hatch (distinct from dashboard blobs).
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _PartnerHatchPainter(
-                  color: tone.withValues(alpha: dark ? .08 : .045),
+            if (!dark) ...[
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _PartnerHatchPainter(
+                    color: tone.withValues(alpha: .045),
+                  ),
                 ),
               ),
-            ),
-            // Soft corner fold.
-            Positioned(
-              right: -18,
-              top: -22,
-              child: Transform.rotate(
-                angle: .6,
-                child: Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: tone.withValues(alpha: .12),
-                      width: 1.2,
+              Positioned(
+                right: -18,
+                top: -22,
+                child: Transform.rotate(
+                  angle: .6,
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: tone.withValues(alpha: .12),
+                        width: 1.2,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            // Top micro stripe.
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              child: Container(
-                height: 3,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      tone.withValues(alpha: .85),
-                      tone.withValues(alpha: .15),
-                      Colors.transparent,
-                    ],
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: Container(
+                  height: 3,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        tone.withValues(alpha: .85),
+                        tone.withValues(alpha: .15),
+                        Colors.transparent,
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            // Left accent rail.
+            ],
+                                                                                
             Positioned(
               left: 0,
               top: 0,
               bottom: 0,
               child: Container(
-                width: 4,
+                width: dark ? 3 : 4,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      tone,
-                      tone.withValues(alpha: .35),
+                      tone.withValues(alpha: dark ? .7 : 1),
+                      tone.withValues(alpha: dark ? .25 : .35),
                     ],
                   ),
                 ),
@@ -433,100 +440,97 @@ class OrderCardShell extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: radius,
         border: Border.all(
-          color: dark ? tone.withValues(alpha: .28) : _panelEdge,
+          color: dark ? darkEdge : _panelEdge,
         ),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: dark
-              ? [
-                  darkPanelElevated,
-                  Color.lerp(darkPanel, tone, .07)!,
-                  tone.withValues(alpha: .11),
-                ]
-              : [
+        color: dark ? darkPanelElevated : null,
+        gradient: dark
+            ? null
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
                   Colors.white,
                   _panel,
                   Color.lerp(_panel, tone, .045)!,
                 ],
-          stops: const [0, .62, 1],
-        ),
-        boxShadow: Cx.softShadowFor(context),
+                stops: const [0, .62, 1],
+              ),
+        boxShadow: dark ? const [] : Cx.softShadowFor(context),
       ),
       child: ClipRRect(
         borderRadius: radius,
         child: Stack(
           children: [
-            // Quiet Partner-style hatch.
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _PartnerHatchPainter(
-                  color: _slate.withValues(alpha: dark ? .055 : .022),
-                ),
-              ),
-            ),
-            // Subtle ticket cue (low contrast, not orange).
-            Positioned(
-              right: 8,
-              top: 14,
-              bottom: 14,
-              child: SizedBox(
-                width: 2,
+            if (!dark) ...[
+              Positioned.fill(
                 child: CustomPaint(
-                  painter: _OrderPerforationPainter(
-                    color: _slate.withValues(alpha: dark ? .28 : .16),
+                  painter: _PartnerHatchPainter(
+                    color: _slate.withValues(alpha: .022),
                   ),
                 ),
               ),
-            ),
-            // Soft cool corner wash.
-            Positioned(
-              right: -28,
-              bottom: -32,
-              child: Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      tone.withValues(alpha: dark ? .14 : .08),
-                      tone.withValues(alpha: 0),
-                    ],
+              Positioned(
+                right: 8,
+                top: 14,
+                bottom: 14,
+                child: SizedBox(
+                  width: 2,
+                  child: CustomPaint(
+                    painter: _OrderPerforationPainter(
+                      color: _slate.withValues(alpha: .16),
+                    ),
                   ),
                 ),
               ),
-            ),
-            // Top micro stripe.
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              child: Container(
-                height: 2.5,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      tone.withValues(alpha: .75),
-                      tone.withValues(alpha: .12),
-                      Colors.transparent,
-                    ],
+              Positioned(
+                right: -28,
+                bottom: -32,
+                child: Container(
+                  width: 96,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        tone.withValues(alpha: .08),
+                        tone.withValues(alpha: 0),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            // Left accent rail.
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: Container(
+                  height: 2.5,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        tone.withValues(alpha: .75),
+                        tone.withValues(alpha: .12),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
             Positioned(
               left: 0,
               top: 0,
               bottom: 0,
               child: Container(
-                width: 3.5,
+                width: dark ? 3 : 3.5,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [tone, tone.withValues(alpha: .28)],
+                    colors: [
+                      tone.withValues(alpha: dark ? .7 : 1),
+                      tone.withValues(alpha: dark ? .25 : .28),
+                    ],
                   ),
                 ),
               ),
@@ -633,26 +637,23 @@ class ProfileCardShell extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: radius,
         border: Border.all(
-          color: dark ? tone.withValues(alpha: .28) : _edge,
+          color: dark ? darkEdge : _edge,
         ),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? [
-                  darkPanelElevated,
-                  Color.lerp(darkPanel, tone, .10)!,
-                  tone.withValues(alpha: .14),
-                ]
-              : [
+        color: dark ? darkPanelElevated : null,
+        gradient: dark
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
                   Colors.white,
                   _panel,
                   Color.lerp(_panel, tone, .06)!,
                 ],
-          stops: const [0, .55, 1],
-        ),
+                stops: const [0, .55, 1],
+              ),
         boxShadow: dark
-            ? Cx.softShadowFor(context)
+            ? const []
             : [
                 BoxShadow(
                   color: tone.withValues(alpha: .07),
@@ -665,39 +666,40 @@ class ProfileCardShell extends StatelessWidget {
         borderRadius: radius,
         child: Stack(
           children: [
-            Positioned(
-              left: -30,
-              top: -40,
-              child: Container(
-                width: 110,
-                height: 110,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      tone.withValues(alpha: dark ? .18 : .10),
-                      tone.withValues(alpha: 0),
-                    ],
+            if (!dark) ...[
+              Positioned(
+                left: -30,
+                top: -40,
+                child: Container(
+                  width: 110,
+                  height: 110,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        tone.withValues(alpha: .10),
+                        tone.withValues(alpha: 0),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Positioned(
-              right: -24,
-              bottom: 10,
-              child: Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: tone.withValues(alpha: dark ? .20 : .10),
-                    width: 1.2,
+              Positioned(
+                right: -24,
+                bottom: 10,
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: tone.withValues(alpha: .10),
+                      width: 1.2,
+                    ),
                   ),
                 ),
               ),
-            ),
-            // Bottom accent bar (Profile-unique).
+            ],
             Positioned(
               left: 0,
               right: 0,
@@ -708,8 +710,8 @@ class ProfileCardShell extends StatelessWidget {
                   gradient: LinearGradient(
                     colors: [
                       Colors.transparent,
-                      tone.withValues(alpha: dark ? .7 : .55),
-                      tone.withValues(alpha: dark ? .25 : .15),
+                      tone.withValues(alpha: dark ? .55 : .55),
+                      tone.withValues(alpha: dark ? .2 : .15),
                       Colors.transparent,
                     ],
                   ),

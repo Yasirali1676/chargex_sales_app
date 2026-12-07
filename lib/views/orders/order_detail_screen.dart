@@ -36,6 +36,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   String _battery_view = 'all';
   static const _viewAll = 'all';
 
+  /// Live invoice status from `fetch_invoice` (order payload can lag).
+  String? _fetched_invoice_status;
+
   @override
   void initState() {
     super.initState();
@@ -80,7 +83,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   bool get _invoice_approved_or_paid {
     if (_order.raw['has_paid_invoice'] == true) return true;
-    final status = '${_order.invoice_status ?? ''}'.trim().toUpperCase();
+    final status = (_fetched_invoice_status ?? _order.invoice_status ?? '')
+        .trim()
+        .toUpperCase();
     return status == 'PAID' || status == 'APPROVED';
   }
 
@@ -111,6 +116,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           _expanded_wo_key = detail.factory_work_orders.first.expansion_key;
         }
       });
+      await _refresh_invoice_status();
       if (_expanded_wo_key != null) {
         await _load_batches_for_expanded();
       }
@@ -123,6 +129,35 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       });
     } finally {
       if (mounted) setState(() => _loading_detail = false);
+    }
+  }
+
+  Future<void> _refresh_invoice_status() async {
+    final ref = _invoice_ref;
+    if (ref == null || ref.isEmpty) {
+      if (_fetched_invoice_status != null && mounted) {
+        setState(() => _fetched_invoice_status = null);
+      }
+      return;
+    }
+    try {
+      final invoice = await widget.store.api.fetch_invoice(ref);
+      if (!mounted) return;
+      final status =
+          '${invoice['status'] ?? invoice['state'] ?? ''}'.trim().toUpperCase();
+      final paid = invoice['amount_paid_pkr'] ??
+          invoice['paid_pkr'] ??
+          invoice['amount_paid'];
+      final paidNum = paid is num
+          ? paid.toDouble()
+          : double.tryParse('$paid') ?? 0;
+      setState(() {
+        _fetched_invoice_status = status.isNotEmpty
+            ? status
+            : (paidNum > 0 ? 'PAID' : _fetched_invoice_status);
+      });
+    } catch (_) {
+      // Keep order-level invoice_status if live fetch fails.
     }
   }
 
@@ -287,6 +322,26 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       minimumSize: const Size.fromHeight(48),
                     ),
                   ),
+                if (_has_invoice && _can_start_delivery) ...[
+                  const SizedBox(height: 8),
+                  PrimaryButton(
+                    label: _busy ? 'Starting…' : 'Start Delivery',
+                    icon: Icons.local_shipping_outlined,
+                    enabled: !_busy,
+                    onPressed: _start_delivery,
+                  ),
+                ],
+              ],
+              if (_can_start_delivery && !_has_invoice) ...[
+                const SizedBox(height: 18),
+                const SectionHeading('Delivery'),
+                const SizedBox(height: 8),
+                PrimaryButton(
+                  label: _busy ? 'Starting…' : 'Start Delivery',
+                  icon: Icons.local_shipping_outlined,
+                  enabled: !_busy,
+                  onPressed: _start_delivery,
+                ),
               ],
               if (can_cancel) ...[
                 const SizedBox(height: 18),
@@ -306,17 +361,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     foregroundColor: brandRed,
                     minimumSize: const Size.fromHeight(48),
                   ),
-                ),
-              ],
-              if (_can_start_delivery) ...[
-                const SizedBox(height: 18),
-                const SectionHeading('Delivery'),
-                const SizedBox(height: 8),
-                PrimaryButton(
-                  label: _busy ? 'Starting…' : 'Start Delivery',
-                  icon: Icons.local_shipping_outlined,
-                  enabled: !_busy,
-                  onPressed: _start_delivery,
                 ),
               ],
             ],

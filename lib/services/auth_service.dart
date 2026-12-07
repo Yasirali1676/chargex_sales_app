@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/api_config.dart';
 import '../models/api_response.dart';
 import '../models/session_user.dart';
-
+ 
 /// Result returned from the OAuth UI (native PKCE or web handoff paste).
 class OauthLoginResult {
   const OauthLoginResult.pkce({
@@ -49,7 +49,7 @@ class PkceSession {
   final String code_verifier;
   final String code_challenge;
   final String state;
-
+  
   String get login_url => ApiConfig.build_pkce_login_url(
     code_challenge: code_challenge,
     state: state,
@@ -65,7 +65,7 @@ class AuthService {
   final FlutterSecureStorage _storage;
   final http.Client _http;
   SharedPreferences? _prefs;
-
+        
   String? _token;
   SessionUser? _user;
   DateTime? _expires_at;
@@ -152,7 +152,7 @@ class AuthService {
       }
     }
   }
-
+           
   Future<void> save_session({
     required String token,
     required SessionUser user,
@@ -244,7 +244,7 @@ class AuthService {
     }
     return (code: code, state: state);
   }
-
+                                          
   Future<SessionUser> complete_handoff(String url) async {
     final parsed = parse_handoff_url(url);
     if (parsed == null) {
@@ -298,7 +298,7 @@ class AuthService {
           ? raw
           : <String, dynamic>{},
     );
-
+        
     if (!envelope.is_successful) {
       throw ApiException(
         message: envelope.error_description.isNotEmpty
@@ -309,7 +309,7 @@ class AuthService {
         status_code: response.statusCode,
       );
     }
-
+               
     final data = envelope.db_data ?? {};
     final token =
         '${data['jwt_token'] ?? data['token'] ?? data['access_token'] ?? ''}';
@@ -319,7 +319,7 @@ class AuthService {
         status_code: response.statusCode,
       );
     }
-
+    
     final expires_in = int.tryParse('${data['expires_in'] ?? 0}') ?? 0;
     SessionUser user;
     final user_raw = data['user'];

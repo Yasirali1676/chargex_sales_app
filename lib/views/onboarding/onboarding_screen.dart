@@ -1072,6 +1072,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 21),
           ),
           const SizedBox(height: 16),
+          const SectionHeading('Business information'),
+          const SizedBox(height: 10),
           AppField(
             label: 'Business Name *',
             hint: _isCorporate
@@ -1081,7 +1083,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             validator: (v) =>
                 (v?.trim().isEmpty ?? true) ? 'Business name is required' : null,
           ),
-          _taxSection(),
           if (_isRetailer || _isCorporate) ...[
             AppField(
               label: 'Year Established',
@@ -1125,18 +1126,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               options: _productCategoryOpts,
               selected: _productCategories,
             ),
-            const SizedBox(height: 16),
-            const SectionHeading('Size Classification (optional)'),
-            const SizedBox(height: 4),
-            Text('Shop size is collected on the Shops step.',
-              style: TextStyle(color: Cx.textMuted(context), fontSize: 11),
-            ),
-            const SizedBox(height: 10),
-            _numberField('Employees', _employees),
-            _numberField('Branches', _branches),
-            _numberField('Monthly Revenue (PKR)', _revenue),
-            _numberField('Monthly Purchase (PKR)', _purchases),
-            _numberField('Inventory Value (PKR)', _inventory),
+            const SizedBox(height: 12),
             const SectionHeading('Business Category'),
             const SizedBox(height: 8),
             AppField(
@@ -1147,6 +1137,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               suffix: const Icon(Icons.arrow_drop_down),
               onTap: _openBusinessCategoryPicker,
             ),
+          ],
+          const SizedBox(height: 18),
+          const SectionHeading('Tax information'),
+          const SizedBox(height: 10),
+          _taxSection(),
+          if (_isRetailer) ...[
+            const SizedBox(height: 8),
+            const SectionHeading('Size classification'),
+            const SizedBox(height: 4),
+            Text(
+              'Shop size is collected on the Shops step.',
+              style: TextStyle(color: Cx.textMuted(context), fontSize: 11),
+            ),
+            const SizedBox(height: 10),
+            _numberField('Employees', _employees),
+            _numberField('Branches', _branches),
+            _numberField('Monthly Revenue (PKR)', _revenue),
+            _numberField('Monthly Purchase (PKR)', _purchases),
+            _numberField('Inventory Value (PKR)', _inventory),
           ],
         ],
       );
@@ -1159,6 +1168,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21),
           ),
           const SizedBox(height: 16),
+          const SectionHeading('Business information'),
+          const SizedBox(height: 10),
           AppField(
             label: 'Business Name *',
             controller: _company,
@@ -1176,7 +1187,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             validator: (v) => v == null ? 'Select business type' : null,
           ),
           const SizedBox(height: 14),
-          _taxSection(),
           AppField(
             label: 'Years in Distribution',
             controller: _yearsInDistribution,
@@ -1196,6 +1206,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ],
             onChanged: (v) => setState(() => _paymentTerms = v),
           ),
+          const SizedBox(height: 18),
+          const SectionHeading('Tax information'),
+          const SizedBox(height: 10),
+          _taxSection(),
         ],
       );
              

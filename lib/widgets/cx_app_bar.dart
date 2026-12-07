@@ -175,25 +175,44 @@ class CxAppBarAction extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.tooltip,
+    this.iconColor,
+    this.size = 34,
+    this.iconSize = 17,
   });
 
   final IconData icon;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final String? tooltip;
+  final Color? iconColor;
+  final double size;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
     final dark = Cx.isDark(context);
+    final enabled = onPressed != null;
+    final tone = (iconColor ?? Cx.textMuted(context))
+        .withValues(alpha: enabled ? 1 : .45);
+    final fill = dark ? darkPanelElevated : const Color(0xFFF3F5F8);
+    final border = iconColor == null
+        ? Colors.transparent
+        : tone.withValues(alpha: dark ? .35 : .22);
+
     final button = Material(
-      color: dark ? darkPanelElevated : const Color(0xFFF3F5F8),
+      color: fill,
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onPressed,
-        child: SizedBox(
-          width: 36,
-          height: 36,
-          child: Icon(icon, size: 18, color: Cx.textMuted(context)),
+        child: Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: border, width: 1),
+          ),
+          child: Icon(icon, size: iconSize, color: tone),
         ),
       ),
     );
@@ -271,9 +290,9 @@ class CxOverflowMenu extends StatelessWidget {
           color: dark ? darkPanelElevated : const Color(0xFFF3F5F8),
           shape: const CircleBorder(),
           child: SizedBox(
-            width: 36,
-            height: 36,
-            child: Icon(icon, size: 18, color: Cx.textMuted(context)),
+            width: 34,
+            height: 34,
+            child: Icon(icon, size: 17, color: Cx.textMuted(context)),
           ),
         ),
       ),

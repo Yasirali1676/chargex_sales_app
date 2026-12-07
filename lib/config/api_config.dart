@@ -44,6 +44,14 @@ class ApiConfig {
   static const String orders_stats_path = '/admin/sp/orders/stats';
   static const String orders_po_path = '/admin/sp/orders/po';
   static const String dispatch_path = '/admin/sp/dispatch';
+  static const String dispatch_stats_path = '/admin/sp/dispatch/stats';
+  static const String dispatch_fulfillment_path = '/admin/sp/dispatch/fulfillment';
+
+  static String dispatch_item_path(String id) =>
+      '$dispatch_path/${Uri.encodeComponent(id)}';
+
+  static String dispatch_transition_path(String id) =>
+      '${dispatch_item_path(id)}/transition';
   static const String inventory_stock_path = '/admin/sp/inventory/stock';
   static const String inventory_stock_summary_path =
       '/admin/sp/inventory/stock/summary';

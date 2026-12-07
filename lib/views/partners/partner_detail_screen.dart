@@ -1,3 +1,9 @@
+import 'dart:convert';
+
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/battery_po_catalog.dart';
@@ -198,42 +204,77 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
               ),
             ),
             actions: [
-              if (!_partner.phone_verified && _partner.phone.isNotEmpty)
-                CxAppBarAction(
-                  tooltip: 'Verify phone',
-                  onPressed: _verifyPhone,
-                  icon: Icons.phonelink_lock_rounded,
+              if (_partner.phone.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Center(
+                    child: CxAppBarAction(
+                      tooltip: _partner.phone_verified
+                          ? 'Phone verified'
+                          : 'Verify phone',
+                      onPressed:
+                          _partner.phone_verified ? null : _verifyPhone,
+                      icon: _partner.phone_verified
+                          ? Icons.verified_rounded
+                          : Icons.phonelink_lock_rounded,
+                      iconColor: _partner.phone_verified
+                          ? Cx.green
+                          : brandRed,
+                    ),
+                  ),
                 ),
-              CxAppBarAction(
-                tooltip: 'Credit',
-                onPressed: _showCredit,
-                icon: Icons.account_balance_wallet_outlined,
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Center(
+                  child: CxAppBarAction(
+                    tooltip: 'Credit',
+                    onPressed: _showCredit,
+                    icon: Icons.account_balance_wallet_rounded,
+                    iconColor: resolve_partner_credit({
+                          ..._partner.raw,
+                          ..._credit,
+                        }).approved
+                        ? Cx.green
+                        : brandRed,
+                  ),
+                ),
               ),
-              CxOverflowMenu(
-                margin: const EdgeInsets.only(right: 8),
-                onSelected: (value) async {
-                  if (value == 'edit') await _editProfile();
-                  if (value == 'refresh') await _load();
-                  if (value == 'delete') await _confirmDelete();
-                },
-                items: const [
-                  CxMenuItem(
-                    value: 'edit',
-                    label: 'Edit profile',
-                    icon: Icons.edit_outlined,
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Center(
+                  child: CxOverflowMenu(
+                    onSelected: (value) async {
+                      if (value == 'edit') await _editProfile();
+                      if (value == 'refresh') await _load();
+                      if (value == 'toggle_active') {
+                        await _confirmToggleActive();
+                      }
+                    },
+                    items: [
+                      const CxMenuItem(
+                        value: 'edit',
+                        label: 'Edit profile',
+                        icon: Icons.edit_outlined,
+                      ),
+                      const CxMenuItem(
+                        value: 'refresh',
+                        label: 'Refresh',
+                        icon: Icons.refresh_rounded,
+                      ),
+                      CxMenuItem(
+                        value: 'toggle_active',
+                        label: _partner.status.toLowerCase() == 'active'
+                            ? 'Deactivate partner'
+                            : 'Activate partner',
+                        icon: _partner.status.toLowerCase() == 'active'
+                            ? Icons.pause_circle_outline_rounded
+                            : Icons.play_circle_outline_rounded,
+                        destructive:
+                            _partner.status.toLowerCase() == 'active',
+                      ),
+                    ],
                   ),
-                  CxMenuItem(
-                    value: 'refresh',
-                    label: 'Refresh',
-                    icon: Icons.refresh_rounded,
-                  ),
-                  CxMenuItem(
-                    value: 'delete',
-                    label: 'Delete partner',
-                    icon: Icons.delete_outline_rounded,
-                    destructive: true,
-                  ),
-                ],
+                ),
               ),
             ],
             flexibleSpace: FlexibleSpaceBar(
@@ -292,13 +333,7 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
                                 const SizedBox(width: 6),
                                 StatusPill(_partner.status),
                                 const SizedBox(width: 6),
-                                StatusPill(
-                                  _partner.phone_verified
-                                      ? 'Phone verified'
-                                      : 'Phone not verified',
-                                ),
-                                const SizedBox(width: 6),
-                                StatusPill(_partner.kycState),
+                                StatusPill(_kyc_chip_label(_partner)),
                               ],
                             ),
                           ),
@@ -352,6 +387,7 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
             ),
           ),
         ],
+        
         body: _loading
             ? const Center(child: CircularProgressIndicator(color: brandRed))
             : _error != null
@@ -369,7 +405,7 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
       ),
     );
   }
-
+  
   Widget _overviewTab() {
     final ordered =
         _balance['total_ordered_pkr'] ??
@@ -1664,6 +1700,64 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
     );
   }
 
+  LatLng? _site_pin_from(Map<String, dynamic>? existing) {
+    if (existing == null) return null;
+    final pin = existing['location_pin'] ?? existing['location'];
+    if (pin is Map) {
+      final lat = pin['lat'] ?? pin['latitude'];
+      final lng = pin['lng'] ?? pin['lon'] ?? pin['longitude'];
+      final latN = lat is num ? lat.toDouble() : double.tryParse('$lat');
+      final lngN = lng is num ? lng.toDouble() : double.tryParse('$lng');
+      if (latN != null && lngN != null) return LatLng(latN, lngN);
+      final coords = pin['coordinates'];
+      if (coords is List && coords.length >= 2) {
+        final cLng = coords[0] is num
+            ? (coords[0] as num).toDouble()
+            : double.tryParse('${coords[0]}');
+        final cLat = coords[1] is num
+            ? (coords[1] as num).toDouble()
+            : double.tryParse('${coords[1]}');
+        if (cLat != null && cLng != null) return LatLng(cLat, cLng);
+      }
+    }
+    final flatLat = existing['lat'] ?? existing['latitude'];
+    final flatLng = existing['lng'] ?? existing['longitude'];
+    final latN =
+        flatLat is num ? flatLat.toDouble() : double.tryParse('$flatLat');
+    final lngN =
+        flatLng is num ? flatLng.toDouble() : double.tryParse('$flatLng');
+    if (latN != null && lngN != null) return LatLng(latN, lngN);
+    return null;
+  }
+
+  Future<String> _reverse_geocode(double lat, double lng) async {
+    try {
+      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
+        'format': 'jsonv2',
+        'lat': '$lat',
+        'lon': '$lng',
+        'zoom': '18',
+        'addressdetails': '1',
+      });
+      final response = await http
+          .get(
+            uri,
+            headers: {
+              'Accept': 'application/json',
+              'User-Agent': 'ChargeXSalesMobile/1.0 (partner-sites)',
+            },
+          )
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode < 200 || response.statusCode >= 300) return '';
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) return '';
+      final display = '${decoded['display_name'] ?? ''}'.trim();
+      return display;
+    } catch (_) {
+      return '';
+    }
+  }
+
   Future<void> _show_site_form({Map<String, dynamic>? existing}) async {
     final isDistributor = _partner.is_distributor;
     final name = TextEditingController(
@@ -1685,8 +1779,73 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
       text: existing?['poc'] is Map ? '${existing!['poc']['phone'] ?? ''}' : '',
     );
     var saving = false;
+    var locating = false;
+    LatLng? pin = _site_pin_from(existing);
+    final mapController = MapController();
     final editing = existing != null;
     final siteId = existing == null ? null : _site_id(existing);
+
+    Future<void> applyPin(
+      LatLng next,
+      StateSetter setSheet, {
+      bool fillAddress = true,
+    }) async {
+      setSheet(() => pin = next);
+      mapController.move(next, 15);
+      if (!fillAddress) return;
+      final resolved = await _reverse_geocode(next.latitude, next.longitude);
+      if (resolved.isNotEmpty) {
+        address.text = resolved;
+        setSheet(() {});
+      }
+    }
+
+    Future<void> useCurrentLocation(StateSetter setSheet) async {
+      setSheet(() => locating = true);
+      try {
+        final enabled = await Geolocator.isLocationServiceEnabled();
+        if (!enabled) {
+          if (mounted) {
+            CxToast.error(
+              context,
+              title: 'Location off',
+              message: 'Turn on device location services and try again.',
+            );
+          }
+          return;
+        }
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission == LocationPermission.denied ||
+            permission == LocationPermission.deniedForever) {
+          if (mounted) {
+            CxToast.error(
+              context,
+              title: 'Permission needed',
+              message: 'Allow location access to pin the site.',
+            );
+          }
+          return;
+        }
+        final position = await Geolocator.getCurrentPosition();
+        await applyPin(
+          LatLng(position.latitude, position.longitude),
+          setSheet,
+        );
+      } catch (e) {
+        if (mounted) {
+          CxToast.error(
+            context,
+            title: 'Location failed',
+            message: '$e',
+          );
+        }
+      } finally {
+        setSheet(() => locating = false);
+      }
+    }
 
     final saved = await showModalBottomSheet<bool>(
       context: context,
@@ -1726,6 +1885,90 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
                   controller: pocPhone,
                   keyboardType: TextInputType.phone,
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  'Location pin',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: Cx.text(ctx),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Tap the map to drop a pin, or use current location.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Cx.textMuted(ctx),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 220,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: FlutterMap(
+                      mapController: mapController,
+                      options: MapOptions(
+                        initialCenter:
+                            pin ?? const LatLng(31.5204, 74.3587),
+                        initialZoom: pin == null ? 5.5 : 15,
+                        onTap: (_, point) => applyPin(point, setSheet),
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'pk.chargex.sales',
+                        ),
+                        if (pin != null)
+                          MarkerLayer(
+                            markers: [
+                              Marker(
+                                point: pin!,
+                                width: 42,
+                                height: 48,
+                                child: const Icon(
+                                  Icons.location_pin,
+                                  color: brandRed,
+                                  size: 42,
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (pin != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Pinned: ${pin!.latitude.toStringAsFixed(6)}, ${pin!.longitude.toStringAsFixed(6)}',
+                      style: TextStyle(
+                        color: Cx.textMuted(ctx),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: locating ? null : () => useCurrentLocation(setSheet),
+                  icon: locating
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location_rounded),
+                  label: Text(
+                    locating ? 'Getting location…' : 'Use current location',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 PrimaryButton(
                   label: saving ? 'Saving…' : (editing ? 'Save changes' : 'Add site'),
                   icon: Icons.save_outlined,
@@ -1741,14 +1984,28 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
                       );
                       return;
                     }
+                    if (pin == null) {
+                      CxToast.error(
+                        ctx,
+                        title: 'Pin required',
+                        message:
+                            'Drop a pin on the map or use current location.',
+                      );
+                      return;
+                    }
                     setSheet(() => saving = true);
                     try {
+                      final locationPin = {
+                        'lat': pin!.latitude,
+                        'lng': pin!.longitude,
+                      };
                       if (isDistributor) {
                         final payload = {
                           'warehouse_name': name.text.trim(),
                           'address': address.text.trim(),
                           'city': city.text.trim(),
                           'province': province.text.trim(),
+                          'location_pin': locationPin,
                           'poc': {
                             'fullname': pocName.text.trim(),
                             'phone': pocPhone.text.trim(),
@@ -1772,6 +2029,7 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
                           'address': address.text.trim(),
                           'city': city.text.trim(),
                           'province': province.text.trim(),
+                          'location_pin': locationPin,
                           'poc': {
                             'fullname': pocName.text.trim(),
                             'phone': pocPhone.text.trim(),
@@ -1811,6 +2069,7 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
       ),
     );
 
+    mapController.dispose();
     for (final c in [name, address, city, province, pocName, pocPhone]) {
       c.dispose();
     }
@@ -2103,6 +2362,12 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
         }
 
         Future<void> recordRepayment() async {
+          final manualUsed = _num(
+                _credit['credit_manual_used_pkr'] ??
+                    _credit['manual_used_pkr'] ??
+                    _partner.raw['credit_manual_used_pkr'],
+              ) ??
+              0;
           final amountCtrl = TextEditingController();
           final noteCtrl = TextEditingController();
           var busy = false;
@@ -2114,7 +2379,18 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
                 title: const Text('Record repayment'),
                 content: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      manualUsed > 0
+                          ? 'Max repayable (manual usage): ${_pkr(manualUsed)}'
+                          : 'No manual usage to reduce. Invoice usage frees when invoices are paid.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Cx.textMuted(dlg),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     AppField(
                       label: 'Amount (PKR)',
                       controller: amountCtrl,
@@ -2138,6 +2414,24 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
                                 dlg,
                                 title: 'Invalid amount',
                                 message: 'Enter an amount greater than zero.',
+                              );
+                              return;
+                            }
+                            if (!(manualUsed > 0)) {
+                              CxToast.error(
+                                dlg,
+                                title: 'Nothing to repay',
+                                message:
+                                    'No manual usage to reduce. Used from invoices frees when invoices are paid.',
+                              );
+                              return;
+                            }
+                            if (parsed > manualUsed) {
+                              CxToast.error(
+                                dlg,
+                                title: 'Amount too large',
+                                message:
+                                    'Cannot reduce more than manual used on file (${_pkr(manualUsed)}).',
                               );
                               return;
                             }
@@ -2401,13 +2695,21 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
     if (saved == true) await _load();
   }
 
-  Future<void> _confirmDelete() async {
+  String _kyc_chip_label(Partner partner) {
+    final meta = resolve_partner_kyc(partner.raw);
+    return meta.approved ? 'KYC approved' : 'KYC not approved';
+  }
+
+  Future<void> _confirmToggleActive() async {
+    final active = _partner.status.toLowerCase() == 'active';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete partner?'),
+        title: Text(active ? 'Deactivate partner?' : 'Activate partner?'),
         content: Text(
-          'Delete ${_partner.name}? Linked KYC applications may also be removed.',
+          active
+              ? 'Deactivate ${_partner.name}? They will remain registered but marked inactive.'
+              : 'Activate ${_partner.name}? They will be marked active again.',
         ),
         actions: [
           TextButton(
@@ -2416,29 +2718,39 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(backgroundColor: brandRed),
-            child: const Text('Delete'),
+            style: FilledButton.styleFrom(
+              backgroundColor: active ? brandRed : Cx.green,
+            ),
+            child: Text(active ? 'Deactivate' : 'Activate'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
     try {
-      await widget.store.delete_partner(_partner.id);
+      await widget.store.update_partner_profile(_partner.id, {
+        'is_active': !active,
+      });
       if (!mounted) return;
-      Navigator.pop(context);
+      await _load();
+      if (!mounted) return;
       CxToast.success(
         context,
-        title: 'Partner deleted',
-        message: 'Partner was removed from the directory.',
+        title: active ? 'Partner deactivated' : 'Partner activated',
+        message: active
+            ? 'Partner is now inactive.'
+            : 'Partner is now active.',
       );
     } on ApiException catch (e) {
       if (!mounted) return;
       CxToast.error(
         context,
-        title: 'Delete failed',
+        title: 'Update failed',
         message: e.message,
       );
+    } catch (e) {
+      if (!mounted) return;
+      CxToast.error(context, title: 'Update failed', message: '$e');
     }
   }
 }

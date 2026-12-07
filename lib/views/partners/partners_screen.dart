@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../utils/partner_order_meta.dart';
 import '../../viewmodels/sales_state.dart';
 import '../../viewmodels/sales_view_model.dart';
 import '../../widgets/widgets.dart';
@@ -903,11 +904,10 @@ class _PartnerCard extends StatelessWidget {
                     children: [
                       _TypeChip(partner.type),
                       StatusPill(partner.status),
-                      StatusPill(partner.kycState),
                       StatusPill(
-                        partner.phone_verified
-                            ? 'Phone verified'
-                            : 'Phone pending',
+                        resolve_partner_kyc(partner.raw).approved
+                            ? 'KYC approved'
+                            : 'KYC not approved',
                       ),
                     ],
                   ),
