@@ -2258,322 +2258,495 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen>
       isScrollControlled: true,
       showDragHandle: true,
       builder: (sheetContext) {
-        final merged = <String, dynamic>{
-          ..._partner.raw,
-          'credit_limit_pkr':
-              _credit['credit_limit_pkr'] ?? _partner.credit_limit_pkr,
-          'credit_requested_pkr':
-              _credit['credit_requested_pkr'] ??
-              _partner.raw['credit_requested_pkr'],
-          'credit_status':
-              _credit['credit_status'] ??
-              _credit['status'] ??
-              _partner.raw['credit_status'],
-        };
-        final creditMeta = resolve_partner_credit(merged);
-        final limit = _credit['credit_limit_pkr'] ?? _partner.credit_limit_pkr;
-        final used = _credit['credit_used_pkr'] ?? _credit['used_pkr'];
-        final available =
-            _credit['credit_available_pkr'] ?? _credit['available_pkr'];
-        final timeline = ((_credit['timeline'] as List?) ?? const [])
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList();
+        var credit = Map<String, dynamic>.from(_credit);
+        var loading = true;
+        String? loadError;
+        var started = false;
 
-        Future<void> closeAndRefresh() async {
-          Navigator.pop(sheetContext);
-          await _load();
-        }
+        return StatefulBuilder(
+          builder: (sheetContext, setSheet) {
+            Future<void> refreshCredit({bool silent = false}) async {
+              if (!silent) {
+                setSheet(() {
+                  loading = true;
+                  loadError = null;
+                });
+              }
+              try {
+                final fresh = await widget.store.api.fetch_credit_summary(
+                  _partner.id,
+                );
+                if (!sheetContext.mounted) return;
+                if (!sheetContext.mounted) return;
+                // Cache for next open without parent setState (avoids
+                // rebuilding the sheet route mid-update).
+                _credit = Map<String, dynamic>.from(fresh);
+                setSheet(() {
+                  credit = fresh;
+                  loading = false;
+                  loadError = null;
+                });
+              } on ApiException catch (e) {
+                if (!sheetContext.mounted) return;
+                setSheet(() {
+                  loading = false;
+                  loadError = e.message;
+                });
+              } catch (e) {
+                if (!sheetContext.mounted) return;
+                setSheet(() {
+                  loading = false;
+                  loadError = '$e';
+                });
+              }
+            }
 
-        Future<void> approveOrUpdate({required bool pending}) async {
-          final limitCtrl = TextEditingController(
-            text: pending
-                ? '${creditMeta.requested > 0 ? creditMeta.requested : creditMeta.limit}'
-                : '${_num(limit) ?? 0}',
-          );
-          final noteCtrl = TextEditingController();
-          var busy = false;
+            if (!started) {
+              started = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                refreshCredit();
+              });
+            }
 
-          final ok = await showDialog<bool>(
-            context: sheetContext,
-            builder: (dlg) => StatefulBuilder(
-              builder: (dlg, setDlg) => AlertDialog(
-                title: Text(
-                  pending ? 'Review and approve credit' : 'Update credit limit',
-                ),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AppField(
-                      label: 'Credit limit (PKR)',
-                      controller: limitCtrl,
-                      keyboardType: TextInputType.number,
+            String firstNonEmpty(List<dynamic> values) {
+              for (final value in values) {
+                final text = '$value'.trim();
+                if (text.isNotEmpty) return text;
+              }
+              return '';
+            }
+
+            final merged = <String, dynamic>{
+              ..._partner.raw,
+              ...credit,
+              'credit_limit_pkr': credit['credit_limit_pkr'] ??
+                  credit['limit_pkr'] ??
+                  _partner.credit_limit_pkr,
+              'credit_requested_pkr': credit['credit_requested_pkr'] ??
+                  credit['requested_pkr'] ??
+                  _partner.raw['credit_requested_pkr'],
+              'credit_status': firstNonEmpty([
+                credit['credit_status'],
+                credit['credit_state'],
+                credit['status'],
+                _partner.raw['credit_status'],
+                _partner.raw['credit_state'],
+              ]),
+            };
+            final creditMeta = resolve_partner_credit(merged);
+            final limit = credit['credit_limit_pkr'] ??
+                credit['limit_pkr'] ??
+                _partner.credit_limit_pkr;
+            final used = credit['credit_used_pkr'] ?? credit['used_pkr'];
+            final available =
+                credit['credit_available_pkr'] ?? credit['available_pkr'];
+            final timeline = ((credit['timeline'] as List?) ?? const [])
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList();
+            // Always surface one of: Approved / Pending / Rejected / No credit.
+            final statusLabel = creditMeta.label;
+            final limitLabel =
+                creditMeta.approved ? 'Limit' : 'Requested';
+            final limitValue = creditMeta.approved
+                ? limit
+                : (creditMeta.requested > 0
+                    ? creditMeta.requested
+                    : limit);
+
+            Future<void> approveOrUpdate({required bool pending}) async {
+              final limitCtrl = TextEditingController(
+                text: pending
+                    ? '${creditMeta.requested > 0 ? creditMeta.requested : creditMeta.limit}'
+                    : '${_num(limit) ?? 0}',
+              );
+              final noteCtrl = TextEditingController();
+              var busy = false;
+              var submitted = false;
+
+              final ok = await showDialog<bool>(
+                context: sheetContext,
+                builder: (dlg) => StatefulBuilder(
+                  builder: (dlg, setDlg) => AlertDialog(
+                    title: Text(
+                      pending
+                          ? 'Review and approve credit'
+                          : (creditMeta.status == 'NONE'
+                              ? 'Set credit limit'
+                              : 'Update credit limit'),
                     ),
-                    AppField(
-                      label: 'Note',
-                      controller: noteCtrl,
-                      maxLines: 2,
+                    content: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppField(
+                            label: 'Credit limit (PKR)',
+                            controller: limitCtrl,
+                            keyboardType: TextInputType.number,
+                          ),
+                          AppField(
+                            label: 'Note',
+                            controller: noteCtrl,
+                            maxLines: 2,
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
+                    actions: [
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => Navigator.pop(dlg, false),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                final parsed = _num(limitCtrl.text.trim());
+                                if (parsed == null || parsed < 0) {
+                                  CxToast.error(
+                                    dlg,
+                                    title: 'Invalid amount',
+                                    message: 'Enter a valid credit limit.',
+                                  );
+                                  return;
+                                }
+                                setDlg(() => busy = true);
+                                try {
+                                  await widget.store.api.update_partner_credit(
+                                    partner_id: _partner.id,
+                                    credit_limit_pkr: parsed,
+                                    credit_limit_note: noteCtrl.text.trim(),
+                                  );
+                                  submitted = true;
+                                  if (dlg.mounted) Navigator.pop(dlg, true);
+                                } on ApiException catch (e) {
+                                  if (!dlg.mounted) return;
+                                  setDlg(() => busy = false);
+                                  CxToast.error(
+                                    dlg,
+                                    title: 'Update failed',
+                                    message: e.message,
+                                  );
+                                } catch (e) {
+                                  if (!dlg.mounted) return;
+                                  setDlg(() => busy = false);
+                                  CxToast.error(
+                                    dlg,
+                                    title: 'Update failed',
+                                    message: '$e',
+                                  );
+                                }
+                              },
+                        child: Text(
+                          busy
+                              ? (pending ? 'Approving…' : 'Saving…')
+                              : (pending ? 'Approve' : 'Save'),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dlg, false),
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            final parsed = _num(limitCtrl.text.trim());
-                            if (parsed == null || parsed < 0) {
-                              CxToast.error(
-                                dlg,
-                                title: 'Invalid amount',
-                                message: 'Enter a valid credit limit.',
-                              );
-                              return;
-                            }
-                            setDlg(() => busy = true);
-                            try {
-                              await widget.store.api.update_partner_credit(
-                                partner_id: _partner.id,
-                                credit_limit_pkr: parsed,
-                                credit_limit_note: noteCtrl.text.trim(),
-                              );
-                              if (dlg.mounted) Navigator.pop(dlg, true);
-                            } on ApiException catch (e) {
-                              if (dlg.mounted) {
-                                CxToast.error(dlg, title: 'Update failed', message: e.message);
-                              }
-                            } finally {
-                              if (dlg.mounted) setDlg(() => busy = false);
-                            }
-                          },
-                    child: Text(pending ? 'Approve' : 'Save'),
-                  ),
-                ],
-              ),
-            ),
-          );
-          limitCtrl.dispose();
-          noteCtrl.dispose();
-          if (ok == true) await closeAndRefresh();
-        }
+              );
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                limitCtrl.dispose();
+                noteCtrl.dispose();
+              });
+              if ((ok == true || submitted) && sheetContext.mounted) {
+                await refreshCredit(silent: false);
+              }
+            }
 
-        Future<void> recordRepayment() async {
-          final manualUsed = _num(
-                _credit['credit_manual_used_pkr'] ??
-                    _credit['manual_used_pkr'] ??
-                    _partner.raw['credit_manual_used_pkr'],
-              ) ??
-              0;
-          final amountCtrl = TextEditingController();
-          final noteCtrl = TextEditingController();
-          var busy = false;
+            Future<void> recordRepayment() async {
+              final manualUsed = _num(
+                    credit['credit_manual_used_pkr'] ??
+                        credit['manual_used_pkr'] ??
+                        _partner.raw['credit_manual_used_pkr'],
+                  ) ??
+                  0;
+              final amountCtrl = TextEditingController();
+              final noteCtrl = TextEditingController();
+              var busy = false;
+              var submitted = false;
 
-          final ok = await showDialog<bool>(
-            context: sheetContext,
-            builder: (dlg) => StatefulBuilder(
-              builder: (dlg, setDlg) => AlertDialog(
-                title: const Text('Record repayment'),
-                content: Column(
+              final ok = await showDialog<bool>(
+                context: sheetContext,
+                builder: (dlg) => StatefulBuilder(
+                  builder: (dlg, setDlg) => AlertDialog(
+                    title: const Text('Record repayment'),
+                    content: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            manualUsed > 0
+                                ? 'Max repayable (manual usage): ${_pkr(manualUsed)}'
+                                : 'No manual usage to reduce. Invoice usage frees when invoices are paid.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Cx.textMuted(dlg),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          AppField(
+                            label: 'Amount (PKR)',
+                            controller: amountCtrl,
+                            keyboardType: TextInputType.number,
+                          ),
+                          AppField(
+                            label: 'Note',
+                            controller: noteCtrl,
+                            maxLines: 2,
+                          ),
+                        ],
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => Navigator.pop(dlg, false),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                final parsed = _num(amountCtrl.text.trim());
+                                if (parsed == null || parsed <= 0) {
+                                  CxToast.error(
+                                    dlg,
+                                    title: 'Invalid amount',
+                                    message:
+                                        'Enter an amount greater than zero.',
+                                  );
+                                  return;
+                                }
+                                if (!(manualUsed > 0)) {
+                                  CxToast.error(
+                                    dlg,
+                                    title: 'Nothing to repay',
+                                    message:
+                                        'No manual usage to reduce. Used from invoices frees when invoices are paid.',
+                                  );
+                                  return;
+                                }
+                                if (parsed > manualUsed) {
+                                  CxToast.error(
+                                    dlg,
+                                    title: 'Amount too large',
+                                    message:
+                                        'Cannot reduce more than manual used on file (${_pkr(manualUsed)}).',
+                                  );
+                                  return;
+                                }
+                                setDlg(() => busy = true);
+                                try {
+                                  await widget.store.api
+                                      .record_partner_credit_usage(
+                                    partner_id: _partner.id,
+                                    amount_pkr: parsed,
+                                    kind: 'RELEASE',
+                                    note: noteCtrl.text.trim(),
+                                  );
+                                  submitted = true;
+                                  if (dlg.mounted) Navigator.pop(dlg, true);
+                                } on ApiException catch (e) {
+                                  if (!dlg.mounted) return;
+                                  setDlg(() => busy = false);
+                                  CxToast.error(
+                                    dlg,
+                                    title: 'Failed',
+                                    message: e.message,
+                                  );
+                                } catch (e) {
+                                  if (!dlg.mounted) return;
+                                  setDlg(() => busy = false);
+                                  CxToast.error(
+                                    dlg,
+                                    title: 'Failed',
+                                    message: '$e',
+                                  );
+                                }
+                              },
+                        child: Text(busy ? 'Recording…' : 'Record'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                amountCtrl.dispose();
+                noteCtrl.dispose();
+              });
+              if ((ok == true || submitted) && sheetContext.mounted) {
+                await refreshCredit(silent: false);
+              }
+            }
+
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  8,
+                  20,
+                  MediaQuery.viewInsetsOf(sheetContext).bottom + 24,
+                ),
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      manualUsed > 0
-                          ? 'Max repayable (manual usage): ${_pkr(manualUsed)}'
-                          : 'No manual usage to reduce. Invoice usage frees when invoices are paid.',
+                      'Partner credit',
+                      style: Theme.of(sheetContext)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      creditMeta.label,
                       style: TextStyle(
+                        color: Cx.textMuted(sheetContext),
                         fontSize: 12,
-                        color: Cx.textMuted(dlg),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    AppField(
-                      label: 'Amount (PKR)',
-                      controller: amountCtrl,
-                      keyboardType: TextInputType.number,
-                    ),
-                    AppField(label: 'Note', controller: noteCtrl, maxLines: 2),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dlg, false),
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            final parsed = _num(amountCtrl.text.trim());
-                            if (parsed == null || parsed <= 0) {
-                              CxToast.error(
-                                dlg,
-                                title: 'Invalid amount',
-                                message: 'Enter an amount greater than zero.',
-                              );
-                              return;
-                            }
-                            if (!(manualUsed > 0)) {
-                              CxToast.error(
-                                dlg,
-                                title: 'Nothing to repay',
-                                message:
-                                    'No manual usage to reduce. Used from invoices frees when invoices are paid.',
-                              );
-                              return;
-                            }
-                            if (parsed > manualUsed) {
-                              CxToast.error(
-                                dlg,
-                                title: 'Amount too large',
-                                message:
-                                    'Cannot reduce more than manual used on file (${_pkr(manualUsed)}).',
-                              );
-                              return;
-                            }
-                            setDlg(() => busy = true);
-                            try {
-                              await widget.store.api.record_partner_credit_usage(
-                                partner_id: _partner.id,
-                                amount_pkr: parsed,
-                                kind: 'RELEASE',
-                                note: noteCtrl.text.trim(),
-                              );
-                              if (dlg.mounted) Navigator.pop(dlg, true);
-                            } on ApiException catch (e) {
-                              if (dlg.mounted) {
-                                CxToast.error(dlg, title: 'Failed', message: e.message);
-                              }
-                            } finally {
-                              if (dlg.mounted) setDlg(() => busy = false);
-                            }
-                          },
-                    child: const Text('Record'),
-                  ),
-                ],
-              ),
-            ),
-          );
-          amountCtrl.dispose();
-          noteCtrl.dispose();
-          if (ok == true) await closeAndRefresh();
-        }
-
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              8,
-              20,
-              MediaQuery.viewInsetsOf(sheetContext).bottom + 24,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Partner credit',
-                  style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  creditMeta.label,
-                  style: TextStyle(color: Cx.textMuted(sheetContext), fontSize: 12),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _KpiTile(label: 'Limit', value: _pkr(limit, compact: true)),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _KpiTile(label: 'Used', value: _pkr(used, compact: true)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _KpiTile(
-                        label: 'Available',
-                        value: _pkr(available, compact: true),
+                    if (loading) ...[
+                      const SizedBox(height: 12),
+                      const LinearProgressIndicator(
+                        color: brandRed,
+                        minHeight: 2,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _KpiTile(
-                        label: 'Status',
-                        value: _title(creditMeta.status),
+                    ],
+                    if (loadError != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        loadError!,
+                        style: const TextStyle(
+                          color: brandRed,
+                          fontSize: 12,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                if (creditMeta.status == 'PENDING')
-                  PrimaryButton(
-                    label: 'Review and Approve Credit',
-                    icon: Icons.verified_outlined,
-                    onPressed: () => approveOrUpdate(pending: true),
-                  ),
-                if (creditMeta.approved) ...[
-                  PrimaryButton(
-                    label: 'Update Limit',
-                    icon: Icons.tune_rounded,
-                    onPressed: () => approveOrUpdate(pending: false),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: recordRepayment,
-                    icon: const Icon(Icons.savings_outlined),
-                    label: const Text('Record Repayment'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                  ),
-                ],
-                if (timeline.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Timeline',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 160,
-                    child: ListView(
+                    ],
+                    const SizedBox(height: 14),
+                    Row(
                       children: [
-                        for (final event in timeline)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: Text(
-                              '${event['note'] ?? event['kind'] ?? event['action'] ?? 'Event'}',
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            subtitle: Text(
-                              _format_when(event['created_at'] ?? event['at']),
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                            trailing: Text(
-                              _pkr(event['amount_pkr'] ?? event['amount'], compact: true),
-                              style: const TextStyle(fontSize: 11),
-                            ),
+                        Expanded(
+                          child: _KpiTile(
+                            label: limitLabel,
+                            value: _pkr(limitValue, compact: true),
                           ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _KpiTile(
+                            label: 'Used',
+                            value: creditMeta.approved
+                                ? _pkr(used, compact: true)
+                                : '—',
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                ],
-              ],
-            ),
-          ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _KpiTile(
+                            label: 'Available',
+                            value: creditMeta.approved
+                                ? _pkr(available, compact: true)
+                                : '—',
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _KpiTile(
+                            label: 'Status',
+                            value: statusLabel,
+                            valueWidget: Align(
+                              alignment: Alignment.centerLeft,
+                              child: StatusPill(statusLabel),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (creditMeta.status == 'PENDING') ...[
+                      PrimaryButton(
+                        label: 'Review and Approve Credit',
+                        icon: Icons.verified_outlined,
+                        onPressed: () => approveOrUpdate(pending: true),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    PrimaryButton(
+                      label: creditMeta.status == 'NONE'
+                          ? 'Set Credit Limit'
+                          : 'Update Limit',
+                      icon: Icons.tune_rounded,
+                      onPressed: () => approveOrUpdate(
+                        pending: creditMeta.status == 'PENDING',
+                      ),
+                    ),
+                    if (creditMeta.approved) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: recordRepayment,
+                        icon: const Icon(Icons.savings_outlined),
+                        label: const Text('Record Repayment'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                      ),
+                    ],
+                    if (timeline.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Timeline',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 160,
+                        child: ListView(
+                          children: [
+                            for (final event in timeline)
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                title: Text(
+                                  '${event['note'] ?? event['kind'] ?? event['action'] ?? 'Event'}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  _format_when(
+                                    event['created_at'] ?? event['at'],
+                                  ),
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                trailing: Text(
+                                  _pkr(
+                                    event['amount_pkr'] ?? event['amount'],
+                                    compact: true,
+                                  ),
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );
@@ -2832,10 +3005,12 @@ class _KpiTile extends StatelessWidget {
     required this.label,
     required this.value,
     this.accent = false,
+    this.valueWidget,
   });
   final String label;
   final String value;
   final bool accent;
+  final Widget? valueWidget;
 
   @override
   Widget build(BuildContext context) => PartnerSurfaceCard(
@@ -2845,16 +3020,17 @@ class _KpiTile extends StatelessWidget {
       children: [
         Text(label, style: TextStyle(color: Cx.textMuted(context), fontSize: 11)),
         const SizedBox(height: 6),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 15,
-            color: accent ? brandRed : null,
-          ),
-        ),
+        valueWidget ??
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: accent ? brandRed : null,
+              ),
+            ),
       ],
     ),
   );

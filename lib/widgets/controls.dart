@@ -107,6 +107,7 @@ class StatusPill extends StatelessWidget {
       'phone pending' ||
       'phone not verified' ||
       'kyc not approved' ||
+      'no credit' ||
       'not verified' =>
         Cx.orange,
       'rejected' || 'cancelled' || 'inactive' || 'returned' => brandRed,

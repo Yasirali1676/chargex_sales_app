@@ -107,7 +107,18 @@ class SalesApi {
       ApiConfig.retailer_credit_summary_path(partner_id),
       parse: (raw) => Map<String, dynamic>.from(raw as Map),
     );
-    return response.db_data ?? {};
+    final data = response.db_data ?? {};
+    // Some payloads nest the summary under a child key.
+    for (final key in ['summary', 'credit', 'credit_summary', 'item', 'data']) {
+      final nested = data[key];
+      if (nested is Map) {
+        return {
+          ...data,
+          ...Map<String, dynamic>.from(nested),
+        };
+      }
+    }
+    return data;
   }
 
   /// Approve / update credit limit — web `updateRetailer` with credit fields.

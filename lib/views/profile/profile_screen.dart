@@ -15,14 +15,14 @@ class ProfileScreen extends StatelessWidget {
     this.onBack,
     this.onOpenDeliveries,
   });
-
+     
   final SalesStore store;
   final bool darkMode;
   final ValueChanged<bool> onThemeChanged;
   final VoidCallback onLogout;
   final VoidCallback? onBack;
   final VoidCallback? onOpenDeliveries;
-
+                   
   @override
   Widget build(BuildContext context) {
     final dark = Cx.isDark(context);

@@ -82,6 +82,27 @@ PartnerKycMeta resolve_partner_kyc(Map<String, dynamic>? partner) {
   return PartnerKycMeta(status: raw, approved: false, label: 'KYC $raw');
 }
 
+String _credit_status_raw(Map<String, dynamic> partner) {
+  for (final key in [
+    'credit_status',
+    'credit_state',
+    'status',
+  ]) {
+    final value = '${partner[key] ?? ''}'.trim();
+    if (value.isEmpty) continue;
+    // Ignore unrelated summary statuses that are clearly not credit states.
+    final upper = value.toUpperCase();
+    if (upper == 'USAGE' ||
+        upper == 'RELEASE' ||
+        upper == 'LIMIT_UPDATED' ||
+        upper == 'GRANT') {
+      continue;
+    }
+    return upper;
+  }
+  return '';
+}
+
 PartnerCreditMeta resolve_partner_credit(Map<String, dynamic>? partner) {
   if (partner == null) {
     return const PartnerCreditMeta(
@@ -92,26 +113,41 @@ PartnerCreditMeta resolve_partner_credit(Map<String, dynamic>? partner) {
       label: 'No credit',
     );
   }
-  final status_raw = '${partner['credit_status'] ?? ''}'.trim().toUpperCase();
-  final limit = _non_neg(partner['credit_limit_pkr']);
-  final requested = _non_neg(partner['credit_requested_pkr']);
+  var status_raw = _credit_status_raw(partner);
+  // Normalize aliases used by older API payloads.
+  if (status_raw == 'ACTIVE' || status_raw == 'ENABLED') {
+    status_raw = 'APPROVED';
+  }
+  if (status_raw == 'DISABLED' || status_raw == 'INACTIVE') {
+    status_raw = 'REJECTED';
+  }
+  final limit = _non_neg(
+    partner['credit_limit_pkr'] ?? partner['limit_pkr'] ?? partner['limit'],
+  );
+  final requested = _non_neg(
+    partner['credit_requested_pkr'] ??
+        partner['requested_pkr'] ??
+        partner['requested'],
+  );
 
-  if (status_raw == 'PENDING') {
+  if (status_raw == 'PENDING' ||
+      status_raw == 'REQUESTED' ||
+      status_raw == 'UNDER_REVIEW') {
     return PartnerCreditMeta(
       status: 'PENDING',
       approved: false,
       limit: 0,
       requested: requested > 0 ? requested : limit,
-      label: 'Credit not approved',
+      label: 'Pending',
     );
   }
-  if (status_raw == 'REJECTED') {
+  if (status_raw == 'REJECTED' || status_raw == 'DECLINED') {
     return PartnerCreditMeta(
       status: 'REJECTED',
       approved: false,
       limit: 0,
       requested: requested,
-      label: 'Credit rejected',
+      label: 'Rejected',
     );
   }
   if (status_raw == 'APPROVED') {
@@ -123,6 +159,7 @@ PartnerCreditMeta resolve_partner_credit(Map<String, dynamic>? partner) {
       label: 'Approved',
     );
   }
+  // Legacy partners (no credit_status): a stored limit is treated as approved.
   if (limit > 0) {
     return PartnerCreditMeta(
       status: 'APPROVED',
